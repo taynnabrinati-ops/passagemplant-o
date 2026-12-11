@@ -114,6 +114,53 @@
     return [...new Set(folhas.map((el) => texto(el).replace(/\n+/g, " · ").replace(/\s*(Retirar|Remover|Editar|Excluir)\s*/gi, " ").trim().slice(0, 120)))];
   }
 
+  const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+  /** Itens da prescrição: cada um tem um "Início: dd/mm/aaaa". */
+  function itensPrescricao(raiz) {
+    const cands = [...raiz.querySelectorAll("tr, li, div")].filter((el) => (el.textContent.match(/In[íi]cio:/g) || []).length === 1);
+    // O item é o MAIOR elemento que ainda tem um único "Início:".
+    return cands.filter((el) => !cands.includes(el.parentElement)).map((el) => {
+      const t = texto(el).replace(/\s+/g, " ").trim();
+      const nome = (t.replace(/^\s*\d+\s+\d+\s*-\s*/, "").split(VIAS)[0] || "").replace(ETIQ, "").replace(/\s+/g, " ").trim();
+      return { nome, suspenso: /\bSUSPENSO\b/.test(t), inicio: dataBR(t.match(/In[íi]cio:\s*(\d{2}\/\d{2}\/\d{4})/)?.[1]), uma: /\b24 ?EM ?24\b|1 ?x ?\/? ?dia|uma vez ao dia/i.test(t) };
+    });
+  }
+
+  /**
+   * Abre o prontuário escondido, clica em "Prescrição do Dia" e espera a
+   * listagem aparecer — igual a uma pessoa faria. Não clica em mais nada.
+   */
+  async function lerPrescricaoNaTela(id) {
+    const q = new URLSearchParams(extras);
+    q.set("prontuario_eletronico[hos_inh_recepcao_internacao_id]", id);
+    const f = document.createElement("iframe");
+    f.style.cssText = "position:fixed;left:-20000px;top:0;width:1400px;height:900px;opacity:0;pointer-events:none";
+    f.src = `/inh/prontuario_eletronico?${q}`;
+    document.body.appendChild(f);
+    try {
+      await new Promise((ok, erro) => { f.onload = ok; setTimeout(() => erro(new Error("prontuário demorou")), 30000); });
+      await espera(800);
+      const eDia = (el) => /^\s*Prescri[çc][ãa]o do Dia\s*$/i.test(el.textContent);
+      const alvo = [...f.contentDocument.querySelectorAll("a, button")].find(eDia)
+        || [...f.contentDocument.querySelectorAll("li, span")].find(eDia);
+      (alvo?.closest("a, button") || alvo?.querySelector("a, button") || alvo)?.click();
+      for (let vez = 0; vez < 40; vez++) {
+        await espera(500);
+        for (const w of janelas(f.contentWindow)) {
+          let d; try { d = w.document; } catch { continue; }
+          if (!d?.body) continue;
+          const itens = itensPrescricao(d.body);
+          if (itens.length) return itens;
+          if (vez > 8 && /nenhum(a)? (item|medica|prescri)/i.test(d.body.textContent)) return [];
+        }
+      }
+      return null;
+    } finally {
+      f.remove();
+    }
+  }
+
   async function lerProntuario(id) {
     const q = new URLSearchParams(extras);
     q.set("prontuario_eletronico[hos_inh_recepcao_internacao_id]", id);
@@ -121,16 +168,10 @@
     const val = (nome) => doc.querySelector(`[name="${nome}"]`)?.value?.trim() || doc.querySelector(`[name="${nome}"]`)?.textContent?.trim() || "";
     const opc = (nome) => doc.querySelector(`[name="lookup_name[${nome}]"] option:checked, [name="lookup_name[${nome}]"] option[selected]`)?.textContent?.trim() || "";
 
-    // Prescrição do dia: cada item tem "Início: dd/mm/aaaa".
-    const area = doc.querySelector("#tab_prescricao_dia") || doc.body;
-    const cands = [...area.querySelectorAll("tr, li, div")].filter((el) => (el.textContent.match(/In[íi]cio:/g) || []).length === 1);
-    // O item é o MAIOR elemento que ainda tem um único "Início:".
-    const itens = cands.filter((el) => !cands.includes(el.parentElement));
-    const prescricao = itens.map((el) => {
-      const t = texto(el).replace(/\s+/g, " ").trim();
-      const nome = (t.replace(/^\s*\d+\s+\d+\s*-\s*/, "").split(VIAS)[0] || "").replace(ETIQ, "").replace(/\s+/g, " ").trim();
-      return { nome, suspenso: /\bSUSPENSO\b/.test(t), inicio: dataBR(t.match(/In[íi]cio:\s*(\d{2}\/\d{2}\/\d{4})/)?.[1]), uma: /\b24 ?EM ?24\b|1 ?x ?\/? ?dia|uma vez ao dia/i.test(t) };
-    });
+    // Prescrição do dia: primeiro do jeito que a pessoa faz (abre e clica);
+    // se não der, tenta achar no próprio prontuário baixado.
+    let prescricao = await lerPrescricaoNaTela(id).catch(() => null);
+    if (!prescricao) prescricao = itensPrescricao(doc);
 
     return {
       dataInternacao: val("prontuario_eletronico[data]"),
