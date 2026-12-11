@@ -19,7 +19,16 @@ O que o servidor **não** faz:
   sessão, por no máximo 1 minuto de cache, e somem ao sair ou após 2 h sem uso;
 - não registra dados de pacientes nem senhas no log.
 
-## Subindo
+## Subindo sem servidor próprio (Render, pelo navegador)
+
+1. Crie uma conta em render.com e conecte a conta do GitHub.
+2. **New → Web Service** → escolha o repositório `passagemplant-o` e a
+   branch de trabalho. O Render detecta o `Dockerfile` sozinho.
+3. Plano: **Standard** (2 GB de RAM — o navegador do robô precisa de memória).
+4. **Create Web Service**. Em alguns minutos sai um endereço
+   `https://….onrender.com` — é o link da passagem (`/passagem`).
+
+## Subindo num servidor do hospital
 
 ```bash
 docker build -t passagem-plantao .

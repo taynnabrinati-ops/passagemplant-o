@@ -15,6 +15,9 @@
  * navegador do robô.
  */
 (async () => {
+  // Modo do robô do site: só devolve os dados, sem desenhar nada na tela.
+  const SO_DADOS = window.__PASSAGEM_SO_DADOS === true;
+  const avisar = (m) => { if (SO_DADOS) throw new Error(m); alert(m); };
   // ---------- utilidades ----------
   const PART = new Set(["de", "da", "do", "das", "dos", "e", "d", "di", "du"]);
   const iniciais = (nome) =>
@@ -62,9 +65,9 @@
 
   // ---------- 1. pacientes do bloco (tabela do Painel de Internação) ----------
   const painel = janela("/inh/painel_internacao");
-  if (!painel?.jQuery) return alert("Abra o Painel de Internação, escolha o bloco e clique em Pesquisar. Depois rode de novo.");
+  if (!painel?.jQuery) return avisar("Abra o Painel de Internação, escolha o bloco e clique em Pesquisar. Depois rode de novo.");
   const linhas = (painel.jQuery("#hos-inh-leito-table").bootstrapTable("getData") || []).filter((l) => l.recepcao_id && l.usuario);
-  if (!linhas.length) return alert("Nenhum paciente na tabela do painel. Clique em Pesquisar e rode de novo.");
+  if (!linhas.length) return avisar("Nenhum paciente na tabela do painel. Clique em Pesquisar e rode de novo.");
   const bloco = painel.document.querySelector('[name="lookup_name[painel_internacao[hos_inh_bloco_id]]"] option:checked')?.textContent?.trim() || linhas[0].bloco || "";
 
   // Parâmetros que o Vivver usa ao abrir o prontuário (copiados de um prontuário aberto, se houver).
@@ -222,10 +225,11 @@
   // ---------- 3. tela de progresso + leitura ----------
   document.getElementById("passagem-vivver")?.remove();
   const tela = document.createElement("div");
+  if (SO_DADOS) tela.style.display = "none";
   tela.id = "passagem-vivver";
   tela.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#fff;color:#000;overflow:auto;font:14px/1.35 -apple-system,Segoe UI,Roboto,sans-serif;padding:16px";
   tela.innerHTML = `<p>Lendo ${linhas.length} pacientes do Vivver… <span id="pv-prog">0</span>/${linhas.length}</p>`;
-  document.body.appendChild(tela);
+  if (!SO_DADOS) document.body.appendChild(tela);
 
   const pacientes = [], problemas = [];
   for (const [i, l] of linhas.entries()) {
@@ -240,6 +244,8 @@
     // Diagnóstico sem dados de paciente: só contagens.
     console.log(`leito ${i + 1}: evoluções=${evol.length} (méd ${evol.filter((e) => e.tipo === "medico").length}, enf/téc ${evol.filter((e) => e.tipo !== "medico" && e.tipo !== "outro").length}), prescrição=${pr.prescricao.length} itens, dispositivos=${disp.length}, diagnóstico=${pr.diagnostico || pr.cid ? "sim" : "não"}`);
   }
+
+  if (SO_DADOS) return { bloco, pacientes, problemas };
 
   // ---------- 4. folha da passagem ----------
   const lista = (xs, vazio = "—", negrito = false) => (xs.length ? `<ul>${xs.map((x) => `<li${negrito ? ' class="b"' : ""}>${esc(x)}</li>`).join("")}</ul>` : `<span class="v">${vazio}</span>`);

@@ -42,6 +42,7 @@ const PARTICULAS = new Set(["de", "da", "do", "das", "dos", "e", "d", "di", "du"
 
 /** "Antônio Carvalho de Lima" → "A.C.L." */
 export function iniciais(nome: string): string {
+  if (/^\s*([A-ZÀ-Ú]\.)+\s*$/.test(nome)) return nome.trim(); // já vem abreviado do Vivver
   return nome
     .trim()
     .split(/\s+/)
@@ -142,7 +143,7 @@ function completarComEvolucao(p: PacientePassagem): PacientePassagem {
   const { intercorrencias, curativos } = extrairDaEvolucao(p.evolucaoEnfermagem ?? "");
   return {
     ...p,
-    intercorrencias,
+    intercorrencias: p.intercorrencias?.length ? p.intercorrencias : intercorrencias,
     curativos: p.curativos.length > 0 ? p.curativos : curativos,
   };
 }
